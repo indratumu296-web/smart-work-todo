@@ -2,7 +2,7 @@
 
 An intelligent, visually stunning task management application featuring Natural Language Processing (NLP) for date/time parsing, an interactive calendar, and a real-time productivity dashboard.
 
-![Smart Work To-Do Preview](file:///C:/Users/tumui/OneDrive/Desktop/PRATICE%20PROJECT/1.html)<!-- Replace this link with an actual screenshot of your app -->
+<!-- Add a screenshot of the app here -->
 
 ## ✨ Features
 
