@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Work To-Do</title>
+    
+    <!-- External Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chrono.js for Natural Language Date Parsing -->
+    <script src="https://cdn.jsdelivr.net/npm/chrono-node@2.4.2/dist/chrono.min.js"></script>
+    
+    <!-- Fonts & Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f0ff; /* Light violet background */
+        }
+
+        /* Custom scrollbar for a premium feel */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c4b5fd;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a78bfa;
+        }
+
+        .task-completed {
+            text-decoration: line-through;
+            color: #ef4444 !important; /* Red strikethrough color */
+            transition: all 0.3s ease;
+        }
+
+        .task-item {
+            transition: all 0.2s ease;
+        }
+
+        .task-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(139, 92, 246, 0.1), 0 2px 4px -1px rgba(139, 92, 246, 0.06);
+        }
+
+        /* Glassmorphism effects */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .category-tab.active, .view-tab.active {
+            background-color: #8b5cf6;
+            color: white;
+            box-shadow: 0 4px 14px 0 rgba(139, 92, 246, 0.39);
+        }
+
+        /* Smooth transitions */
+        .fade-enter {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+        .fade-enter-active {
+            opacity: 1;
+            transform: translateY(0);
+            transition: opacity 300ms, transform 300ms;
+        }
+
+        /* Custom Checkbox */
+        .custom-checkbox {
+            appearance: none;
+            background-color: #fff;
+            margin: 0;
+            font: inherit;
+            color: currentColor;
+            width: 1.25em;
+            height: 1.25em;
+            border: 2px solid #a78bfa;
+            border-radius: 0.25em;
+            display: grid;
+            place-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+        }
+
+        .custom-checkbox::before {
+            content: "";
+            width: 0.65em;
+            height: 0.65em;
+            transform: scale(0);
+            transition: 120ms transform ease-in-out;
+            box-shadow: inset 1em 1em white;
+            background-color: white;
+            transform-origin: bottom left;
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+
+        .custom-checkbox:checked {
+            background-color: #8b5cf6;
+            border-color: #8b5cf6;
+        }
+
+        .custom-checkbox:checked::before {
+            transform: scale(1);
+        }
+
+        /* Hide scrollbar for category tabs */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="text-gray-800 min-h-screen flex items-center justify-center p-4 sm:p-8">
+
+    <div class="max-w-6xl w-full grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+        <!-- Main Task Area -->
+        <div class="lg:col-span-2 glass-panel rounded-3xl p-6 sm:p-10 shadow-xl flex flex-col h-[88vh]">
+
+            <!-- Header & View Toggles -->
+            <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                <div>
+                    <h1 class="text-3xl font-bold text-violet-900 tracking-tight">My Day</h1>
+                    <p class="text-violet-600 mt-1" id="currentDate">Today</p>
+                </div>
+
+                <!-- View Switcher -->
+                <div class="flex bg-violet-100/60 p-1 rounded-2xl shadow-inner border border-violet-200">
+                    <button onclick="switchView('list')" id="listViewBtn" class="view-tab active px-4 py-2 rounded-xl text-sm font-semibold transition-all text-violet-700">
+                        <i class="fas fa-list-ul mr-1.5"></i> Tasks
+                    </button>
+                    <button onclick="switchView('calendar')" id="calendarViewBtn" class="view-tab px-4 py-2 rounded-xl text-sm font-semibold transition-all text-violet-700 hover:text-violet-900">
+                        <i class="fas fa-calendar-alt mr-1.5"></i> Calendar
+                    </button>
+                </div>
+            </header>
+
+            <!-- Input Area -->
+            <div class="bg-white/50 p-4 rounded-2xl border-2 border-violet-100 mb-6 shadow-inner space-y-3">
+                <div class="relative group">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i class="fas fa-magic text-violet-400 group-focus-within:text-violet-600 transition-colors"></i>
+                    </div>
+                    <input type="text" id="taskInput" 
+                        class="block w-full pl-10 pr-4 py-3 bg-white border border-violet-100 rounded-xl leading-5 placeholder-violet-400 focus:outline-none focus:ring-4 focus:ring-violet-500/10 focus:border-violet-400 transition-all duration-300 font-medium" 
+                        placeholder="e.g., Submit report next Friday at 5pm..." 
+                        oninput="handleNLPInput()"
+                        onkeypress="handleKeyPress(event)">
+                </div>
+
+                <!-- NLP Smart Detection Hint -->
+                <div id="nlpHint" class="hidden text-xs text-violet-600 ml-2 flex items-center gap-1.5 font-semibold transition-all animate-fade-in">
+                    <i class="fas fa-bolt text-amber-400"></i>
+                    <span>Smart Parse: <strong id="nlpHintText" class="text-violet-800 bg-violet-100 px-2 py-0.5 rounded-md"></strong></span>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Category Selector -->
+                        <div class="flex items-center bg-violet-50 px-3 py-1.5 rounded-xl border border-violet-100">
+                            <i class="fas fa-folder text-violet-400 mr-2 text-xs"></i>
+                            <select id="categorySelect" class="bg-transparent border-none text-violet-700 text-xs sm:text-sm font-medium focus:ring-0 cursor-pointer outline-none">
+                                <option value="Personal">Personal</option>
+                                <option value="Work">Work</option>
+                                <option value="Finance">Finance</option>
+                                <option value="Health">Health</option>
+                                <option value="Study">Study</option>
+                            </select>
+                        </div>
+
+                        <!-- Manual Due Date Picker (Fallback) -->
+                        <div class="flex items-center bg-violet-50 px-3 py-1.5 rounded-xl border border-violet-100" title="Manual Date (Optional)">
+                            <i class="fas fa-calendar-day text-violet-400 mr-2 text-xs"></i>
+                            <input type="date" id="taskDueDate" class="bg-transparent border-none text-violet-700 text-xs sm:text-sm font-medium focus:ring-0 outline-none cursor-pointer">
+                        </div>
+
+                        <!-- Manual Due Time Picker (Fallback) -->
+                        <div class="flex items-center bg-violet-50 px-3 py-1.5 rounded-xl border border-violet-100" title="Manual Time (Optional)">
+                            <i class="fas fa-clock text-violet-400 mr-2 text-xs"></i>
+                            <input type="time" id="taskDueTime" class="bg-transparent border-none text-violet-700 text-xs sm:text-sm font-medium focus:ring-0 outline-none cursor-pointer">
+                        </div>
+                    </div>
+
+                    <button onclick="addTask()" class="bg-violet-600 hover:bg-violet-700 text-white rounded-xl px-6 py-2 text-sm font-semibold transition-all duration-200 shadow-md hover:shadow-lg transform active:scale-95 ml-auto flex items-center gap-2">
+                        <i class="fas fa-plus text-xs"></i> Add Task
+                    </button>
+                </div>
+            </div>
+
+            <!-- TAB 1: Task List & Categories View -->
+            <div id="taskViewSection" class="flex-1 flex flex-col overflow-hidden">
+                <!-- Categories Tabs -->
+                <div class="flex overflow-x-auto hide-scrollbar gap-2 mb-4 pb-1" id="categoryTabs">
+                    <button onclick="filterTasks('All')" class="category-tab active px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-violet-700 bg-violet-100/50 hover:bg-violet-100">
+                        All Tasks
+                    </button>
+                    <button onclick="filterTasks('Work')" class="category-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-violet-700 bg-violet-100/50 hover:bg-violet-100">
+                        Work
+                    </button>
+                    <button onclick="filterTasks('Finance')" class="category-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-violet-700 bg-violet-100/50 hover:bg-violet-100">
+                        Finance
+                    </button>
+                    <button onclick="filterTasks('Health')" class="category-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-violet-700 bg-violet-100/50 hover:bg-violet-100">
+                        Health
+                    </button>
+                    <button onclick="filterTasks('Study')" class="category-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-violet-700 bg-violet-100/50 hover:bg-violet-100">
+                        Study
+                    </button>
+                    <button onclick="filterTasks('Personal')" class="category-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-violet-700 bg-violet-100/50 hover:bg-violet-100">
+                        Personal
+                    </button>
+                </div>
+
+                <!-- Task List Container -->
+                <div class="flex-1 overflow-y-auto pr-1" id="taskListContainer">
+                    <ul id="taskList" class="space-y-3">
+                        <!-- Tasks will be injected here -->
+                    </ul>
+
+                    <!-- Empty State -->
+                    <div id="emptyState" class="hidden h-full flex flex-col items-center justify-center text-center opacity-75">
+                        <div class="w-20 h-20 bg-violet-100 rounded-full flex items-center justify-center mb-3 text-violet-400">
+                            <i class="fas fa-clipboard-check text-3xl"></i>
+                        </div>
+                        <p class="text-violet-800 font-semibold text-base">No tasks found</p>
+                        <p class="text-violet-500 text-xs sm:text-sm mt-1">Add a task above or select a different date/category.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: Calendar View -->
+            <div id="calendarViewSection" class="hidden flex-1 flex flex-col overflow-hidden">
+                <!-- Calendar Header controls -->
+                <div class="flex items-center justify-between mb-4 bg-white/60 p-3 rounded-2xl border border-violet-100 shadow-sm">
+                    <button onclick="changeMonth(-1)" class="w-9 h-9 rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-700 flex items-center justify-center transition-colors">
+                        <i class="fas fa-chevron-left text-sm"></i>
+                    </button>
+                    <h2 id="calendarMonthTitle" class="text-base sm:text-lg font-bold text-violet-900 tracking-tight">Month Year</h2>
+                    <button onclick="changeMonth(1)" class="w-9 h-9 rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-700 flex items-center justify-center transition-colors">
+                        <i class="fas fa-chevron-right text-sm"></i>
+                    </button>
+                </div>
+
+                <!-- Weekday headers -->
+                <div class="grid grid-cols-7 gap-1 text-center font-bold text-xs text-violet-500 mb-2 uppercase tracking-wider">
+                    <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div>
+                </div>
+
+                <!-- Calendar Days Grid -->
+                <div id="calendarGrid" class="grid grid-cols-7 gap-1.5 flex-1 overflow-y-auto">
+                    <!-- Days injected via JS -->
+                </div>
+
+                <!-- Selected Date Quick Filter indicator -->
+                <div id="calendarFilterBanner" class="hidden mt-3 p-3 bg-violet-600 text-white rounded-2xl flex items-center justify-between text-xs sm:text-sm shadow-md animate-fade-in">
+                    <span id="calendarFilterText">Viewing tasks for selected date</span>
+                    <button onclick="clearCalendarFilter()" class="bg-white/20 hover:bg-white/30 px-3 py-1 rounded-lg font-medium transition-colors">Show All</button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Analytics Sidebar -->
+        <div class="glass-panel rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col h-[88vh]">
+            <h2 class="text-2xl font-bold text-violet-900 mb-6 tracking-tight">Productivity</h2>
+
+            <!-- Summary Stats -->
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-white/60 p-4 rounded-2xl border border-violet-100 flex flex-col items-center justify-center shadow-sm">
+                    <span class="text-3xl font-bold text-violet-600 mb-1" id="completedCount">0</span>
+                    <span class="text-xs font-semibold text-violet-400 uppercase tracking-wider">Completed</span>
+                </div>
+                <div class="bg-white/60 p-4 rounded-2xl border border-violet-100 flex flex-col items-center justify-center shadow-sm">
+                    <span class="text-3xl font-bold text-gray-700 mb-1" id="pendingCount">0</span>
+                    <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Pending</span>
+                </div>
+            </div>
+
+            <!-- Main Chart -->
+            <div class="relative w-full aspect-square mb-6 max-w-[220px] mx-auto">
+                <canvas id="completionChart"></canvas>
+                <!-- Percentage overlay in center of donut -->
+                <div class="absolute inset-0 flex items-center justify-center flex-col pointer-events-none">
+                    <span class="text-3xl sm:text-4xl font-bold text-violet-900" id="completionPercentage">0%</span>
+                    <span class="text-xs font-medium text-violet-500">Done</span>
+                </div>
+            </div>
+
+            <!-- Category Breakdown -->
+            <div class="flex-1 overflow-y-auto mt-2">
+                <h3 class="text-xs font-bold text-violet-800 uppercase tracking-wider mb-3 border-b border-violet-200 pb-2">Workspace Breakdown</h3>
+                <div id="categoryStats" class="space-y-3">
+                    <!-- Stats will be injected here -->
+                </div>
+            </div>
+
+            <!-- AI Assistant Section -->
+            <div class="mt-4 border-t border-violet-200 pt-4 flex-shrink-0">
+                <h3 class="text-xs font-bold text-violet-800 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                    <i class="fas fa-sparkles text-amber-500"></i> AI Assistant
+                </h3>
+                <button onclick="generateAIBriefing()" id="aiBriefingBtn" class="w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-700 hover:to-fuchsia-700 text-white rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 shadow-md flex items-center justify-center gap-2">
+                    <i class="fas fa-bolt"></i> Generate Daily Briefing
+                </button>
+                <div id="aiBriefingContent" class="mt-3 text-sm text-gray-700 bg-white/80 p-4 rounded-xl border border-violet-100 hidden relative max-h-[150px] overflow-y-auto shadow-inner">
+                    <div id="aiText" class="leading-relaxed whitespace-pre-wrap"></div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // State management
+        let tasks = [];
+        let currentFilter = 'All';
+        let currentView = 'list';
+        let selectedCalendarDate = null; 
+        let calendarDateCursor = new Date(); 
+        let completionChart = null;
+
+        // Colors for categories
+        const categoryColors = {
+            'Work': '#ef4444',     // Red
+            'Finance': '#10b981',  // Emerald
+            'Health': '#3b82f6',   // Blue
+            'Study': '#f59e0b',    // Amber
+            'Personal': '#8b5cf6'  // Violet
+        };
+
+        const categoryIcons = {
+            'Work': 'fa-briefcase',
+            'Finance': 'fa-wallet',
+            'Health': 'fa-heartbeat',
+            'Study': 'fa-book',
+            'Personal': 'fa-user'
+        };
+
+        // Initialize App
+        document.addEventListener('DOMContentLoaded', () => {
+            setDateHeader();
+            loadTasks();
+            initChart();
+            renderApp();
+        });
+
+        function setDateHeader() {
+            const options = { weekday: 'long', month: 'long', day: 'numeric' };
+            document.getElementById('currentDate').innerText = new Date().toLocaleDateString('en-US', options);
+        }
+
+        // Data Management
+        function loadTasks() {
+            const saved = localStorage.getItem('smartVioletTasks');
+            if (saved) {
+                tasks = JSON.parse(saved);
+            } else {
+                const todayStr = new Date().toISOString().split('T')[0];
+                tasks = [
+                    { id: Date.now(), text: "Review smart parsing features", category: "Work", completed: false, dueDate: todayStr, dueTime: "18:00" },
+                    { id: Date.now() + 1, text: "Try typing 'Call Mom tomorrow at 6pm'", category: "Personal", completed: false, dueDate: todayStr, dueTime: "21:30" }
+                ];
+                saveTasks();
+            }
+        }
+
+        function saveTasks() {
+            localStorage.setItem('smartVioletTasks', JSON.stringify(tasks));
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag] || tag)
+            );
+        }
+
+        // Live feedback for NLP parsing
+        function handleNLPInput() {
+            const inputVal = document.getElementById('taskInput').value;
+            const hintEl = document.getElementById('nlpHint');
+            const hintText = document.getElementById('nlpHintText');
+
+            if (!inputVal.trim()) {
+                hintEl.classList.add('hidden');
+                return;
+            }
+
+            // Use Chrono.js to parse the input string for dates/times
+            const results = chrono.parse(inputVal);
+            
+            if (results && results.length > 0) {
+                const parsedResult = results[0];
+                const detectedDate = parsedResult.start.date();
+                const isTimeCertain = parsedResult.start.isCertain('hour');
+                
+                let formatOpts = { weekday: 'short', month: 'short', day: 'numeric' };
+                if (isTimeCertain) {
+                    formatOpts.hour = 'numeric';
+                    formatOpts.minute = '2-digit';
+                }
+                
+                hintText.innerText = detectedDate.toLocaleString('en-US', formatOpts);
+                hintEl.classList.remove('hidden');
+            } else {
+                hintEl.classList.add('hidden');
+            }
+        }
+
+        function handleKeyPress(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault(); // Prevent default form submission if any
+                addTask();
+            }
+        }
+
+        function addTask() {
+            const input = document.getElementById('taskInput');
+            const categorySelect = document.getElementById('categorySelect');
+            const dueDateInput = document.getElementById('taskDueDate');
+            const dueTimeInput = document.getElementById('taskDueTime');
+            const hintEl = document.getElementById('nlpHint');
+
+            const rawText = input.value.trim();
+            if (rawText === '') {
+                input.focus();
+                return;
+            }
+
+            let finalDate = dueDateInput.value || null;
+            let finalTime = dueTimeInput.value || null;
+            let taskText = rawText;
+
+            // NLP Parsing Override using Chrono.js
+            try {
+                const parsedResults = chrono.parse(rawText);
+                
+                if (parsedResults && parsedResults.length > 0) {
+                    const result = parsedResults[0];
+                    const parsedDateObj = result.start.date();
+
+                    // Format Date to YYYY-MM-DD
+                    const year = parsedDateObj.getFullYear();
+                    const month = String(parsedDateObj.getMonth() + 1).padStart(2, '0');
+                    const day = String(parsedDateObj.getDate()).padStart(2, '0');
+                    finalDate = `${year}-${month}-${day}`;
+
+                    // Format Time to HH:MM if explicitly mentioned
+                    if (result.start.isCertain('hour')) {
+                        const hours = String(parsedDateObj.getHours()).padStart(2, '0');
+                        const minutes = String(parsedDateObj.getMinutes()).padStart(2, '0');
+                        finalTime = `${hours}:${minutes}`;
+                    }
+
+                    // Smartly remove the date string from the task title
+                    taskText = rawText.replace(result.text, '').trim();
+                    
+                    // Edge case: if replacing makes the task entirely empty
+                    if (taskText === '') {
+                        taskText = rawText; 
+                    }
+                }
+            } catch (error) {
+                console.error("Error parsing date:", error);
+                // Fallback to raw text if parsing fails
+                taskText = rawText;
+            }
+
+            // Ensure task text is not empty after parsing
+            if (!taskText.trim()) {
+                 taskText = "New Task"; // Fallback text
+            }
+
+            const newTask = {
+                id: Date.now(),
+                text: taskText,
+                category: categorySelect.value,
+                completed: false,
+                dueDate: finalDate,
+                dueTime: finalTime
+            };
+
+            tasks.unshift(newTask); // Add to top
+            
+            // Reset inputs
+            input.value = '';
+            dueDateInput.value = '';
+            dueTimeInput.value = '';
+            hintEl.classList.add('hidden');
+            
+            saveTasks();
+            
+            // Clear calendar filter if adding a new task so it's visible immediately
+            // if it doesn't match the current filter
+            if (selectedCalendarDate && newTask.dueDate !== selectedCalendarDate) {
+                 clearCalendarFilter();
+            } else {
+                 renderApp();
+            }
+            
+            // Re-focus input for quick entry
+            input.focus();
+        }
+
+        function toggleTask(id) {
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                task.completed = !task.completed;
+                saveTasks();
+                renderApp();
+            }
+        }
+
+        function deleteTask(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveTasks();
+            renderApp();
+        }
+
+        function switchView(view) {
+            currentView = view;
+            const listViewBtn = document.getElementById('listViewBtn');
+            const calendarViewBtn = document.getElementById('calendarViewBtn');
+            const taskSection = document.getElementById('taskViewSection');
+            const calendarSection = document.getElementById('calendarViewSection');
+
+            if (view === 'list') {
+                listViewBtn.classList.add('active', 'text-white');
+                listViewBtn.classList.remove('text-violet-700');
+                calendarViewBtn.classList.remove('active', 'text-white');
+                calendarViewBtn.classList.add('text-violet-700');
+
+                taskSection.classList.remove('hidden');
+                calendarSection.classList.add('hidden');
+            } else {
+                calendarViewBtn.classList.add('active', 'text-white');
+                calendarViewBtn.classList.remove('text-violet-700');
+                listViewBtn.classList.remove('active', 'text-white');
+                listViewBtn.classList.add('text-violet-700');
+
+                calendarSection.classList.remove('hidden');
+                taskSection.classList.add('hidden');
+                renderCalendar();
+            }
+        }
+
+        function filterTasks(category) {
+            currentFilter = category;
+            selectedCalendarDate = null; 
+
+            document.querySelectorAll('.category-tab').forEach(tab => {
+                tab.classList.remove('active', 'text-white', 'bg-violet-600', 'shadow-lg');
+                tab.classList.add('text-violet-700', 'bg-violet-100/50');
+
+                if (tab.innerText.trim() === (category === 'All' ? 'All Tasks' : category)) {
+                    tab.classList.add('active', 'text-white', 'bg-violet-600', 'shadow-lg');
+                    tab.classList.remove('text-violet-700', 'bg-violet-100/50', 'hover:bg-violet-100');
+                }
+            });
+
+            renderApp();
+        }
+
+        function changeMonth(direction) {
+            calendarDateCursor.setMonth(calendarDateCursor.getMonth() + direction);
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            const titleEl = document.getElementById('calendarMonthTitle');
+            const gridEl = document.getElementById('calendarGrid');
+
+            const year = calendarDateCursor.getFullYear();
+            const month = calendarDateCursor.getMonth();
+            const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+            
+            titleEl.innerText = `${monthNames[month]} ${year}`;
+            gridEl.innerHTML = '';
+
+            const firstDayIndex = new Date(year, month, 1).getDay();
+            const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            // Render empty slots
+            for (let i = 0; i < firstDayIndex; i++) {
+                const emptyCell = document.createElement('div');
+                emptyCell.className = 'bg-transparent';
+                gridEl.appendChild(emptyCell);
+            }
+
+            // Render days
+            for (let day = 1; day <= totalDaysInMonth; day++) {
+                const monthStr = String(month + 1).padStart(2, '0');
+                const dayStr = String(day).padStart(2, '0');
+                const dateKey = `${year}-${monthStr}-${dayStr}`;
+
+                const dayCell = document.createElement('div');
+                const isToday = dateKey === todayStr;
+                const isSelected = dateKey === selectedCalendarDate;
+
+                const dayTasks = tasks.filter(t => t.dueDate === dateKey);
+                const hasTasks = dayTasks.length > 0;
+                const allCompleted = hasTasks && dayTasks.every(t => t.completed);
+
+                let cellClasses = 'flex flex-col items-center justify-between p-2 rounded-2xl cursor-pointer transition-all min-h-[65px] border ';
+                if (isSelected) {
+                    cellClasses += 'bg-violet-600 text-white border-violet-600 shadow-md font-bold';
+                } else if (isToday) {
+                    cellClasses += 'bg-violet-100 text-violet-900 border-violet-300 font-bold';
+                } else {
+                    cellClasses += 'bg-white/60 hover:bg-violet-50 text-gray-700 border-violet-100';
+                }
+
+                dayCell.className = cellClasses;
+                dayCell.onclick = () => selectCalendarDate(dateKey);
+
+                let indicatorsHTML = '';
+                if (hasTasks) {
+                    const dotColor = allCompleted ? 'bg-emerald-400' : 'bg-violet-500';
+                    indicatorsHTML = `<div class="flex items-center gap-1 mt-1">
+                        <span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : dotColor}"></span>
+                        <span class="text-[10px] font-semibold ${isSelected ? 'text-white/90' : 'text-violet-600'}">${dayTasks.length}</span>
+                    </div>`;
+                } else {
+                    indicatorsHTML = `<div class="h-3"></div>`;
+                }
+
+                dayCell.innerHTML = `
+                    <span class="text-xs sm:text-sm font-medium">${day}</span>
+                    ${indicatorsHTML}
+                `;
+                gridEl.appendChild(dayCell);
+            }
+        }
+
+        function selectCalendarDate(dateStr) {
+            selectedCalendarDate = dateStr;
+            currentView = 'list';
+            switchView('list'); 
+
+            const banner = document.getElementById('calendarFilterBanner');
+            const filterText = document.getElementById('calendarFilterText');
+            banner.classList.remove('hidden');
+
+            const formattedDate = new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            filterText.innerText = `Showing tasks for: ${formattedDate}`;
+
+            renderApp();
+        }
+
+        function clearCalendarFilter() {
+            selectedCalendarDate = null;
+            document.getElementById('calendarFilterBanner').classList.add('hidden');
+            renderApp();
+        }
+
+        function renderApp() {
+            renderTasks();
+            updateAnalytics();
+        }
+
+        function renderTasks() {
+            const list = document.getElementById('taskList');
+            const emptyState = document.getElementById('emptyState');
+
+            list.innerHTML = '';
+
+            let filteredTasks = tasks;
+
+            if (selectedCalendarDate) {
+                filteredTasks = filteredTasks.filter(t => t.dueDate === selectedCalendarDate);
+            } else if (currentFilter !== 'All') {
+                filteredTasks = filteredTasks.filter(t => t.category === currentFilter);
+            }
+
+            if (filteredTasks.length === 0) {
+                list.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+            } else {
+                list.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+
+                filteredTasks.forEach(task => {
+                    const li = document.createElement('li');
+                    li.className = `task-item bg-white p-4 rounded-2xl shadow-sm border border-violet-50 flex items-center justify-between gap-4 fade-enter-active`;
+
+                    const catColor = categoryColors[task.category] || '#8b5cf6';
+
+                    let dueBadgeHTML = '';
+                    if (task.dueDate) {
+                        const dueDateTimeStr = task.dueTime ? `${task.dueDate}T${task.dueTime}` : `${task.dueDate}T23:59:59`;
+                        const isOverdue = !task.completed && new Date(dueDateTimeStr) < new Date();
+
+                        const dateFormatted = new Date(task.dueDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                        
+                        // Parse time string to 12h AM/PM
+                        let timeFormatted = '';
+                        if (task.dueTime) {
+                            const [hours, minutes] = task.dueTime.split(':');
+                            const timeDate = new Date();
+                            timeDate.setHours(hours);
+                            timeDate.setMinutes(minutes);
+                            timeFormatted = 'at ' + timeDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+                        }
+
+                        const badgeBg = isOverdue ? 'bg-red-100 text-red-600 border-red-200' : 'bg-violet-50 text-violet-600 border-violet-100';
+                        const iconClass = isOverdue ? 'fa-exclamation-circle text-red-500' : 'fa-clock text-violet-400';
+
+                        dueBadgeHTML = `
+                            <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-lg border ${badgeBg}">
+                                <i class="fas ${iconClass}"></i>
+                                ${dateFormatted} ${timeFormatted} ${isOverdue ? '(Overdue)' : ''}
+                            </span>
+                        `;
+                    }
+
+                    li.innerHTML = `
+                        <div class="flex items-center gap-3 sm:gap-4 flex-1 overflow-hidden">
+                            <input type="checkbox" 
+                                class="custom-checkbox shrink-0" 
+                                ${task.completed ? 'checked' : ''} 
+                                onchange="toggleTask(${task.id})">
+
+                            <div class="flex flex-col overflow-hidden gap-1">
+                                <span class="text-gray-800 font-medium truncate text-sm sm:text-base ${task.completed ? 'task-completed' : ''}">
+                                    ${escapeHTML(task.text)}
+                                </span>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full" style="background-color: ${catColor}"></span>
+                                        <span class="text-xs text-gray-500 font-medium">${task.category}</span>
+                                    </div>
+                                    ${dueBadgeHTML}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            ${!task.completed ? `
+                            <button onclick="breakdownTask(${task.id})" title="Break down with AI" class="text-amber-400 hover:text-amber-600 hover:bg-amber-50 p-2 rounded-xl transition-colors" id="btn-breakdown-${task.id}">
+                                <i class="fas fa-wand-magic-sparkles"></i>
+                            </button>` : ''}
+                            <button onclick="deleteTask(${task.id})" class="text-gray-300 hover:text-red-500 hover:bg-red-50 p-2 rounded-xl transition-colors">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                    `;
+                    list.appendChild(li);
+                });
+            }
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('completionChart').getContext('2d');
+            Chart.defaults.font.family = "'Inter', sans-serif";
+            completionChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Completed', 'Pending'],
+                    datasets: [{
+                        data: [0, 100],
+                        backgroundColor: ['#8b5cf6', '#f3f4f6'],
+                        borderWidth: 0,
+                        hoverOffset: 4,
+                        cutout: '75%',
+                        borderRadius: [10, 0]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                            titleColor: '#4b5563',
+                            bodyColor: '#1f2937',
+                            borderColor: '#e5e7eb',
+                            borderWidth: 1,
+                            padding: 10,
+                            boxPadding: 4,
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateAnalytics() {
+            const total = tasks.length;
+            const completed = tasks.filter(t => t.completed).length;
+            const pending = total - completed;
+
+            document.getElementById('completedCount').innerText = completed;
+            document.getElementById('pendingCount').innerText = pending;
+
+            let percentage = 0;
+            if (total > 0) {
+                percentage = Math.round((completed / total) * 100);
+            }
+            document.getElementById('completionPercentage').innerText = `${percentage}%`;
+
+            if (completionChart) {
+                if (total === 0) {
+                    completionChart.data.datasets[0].data = [0, 100];
+                    completionChart.data.datasets[0].backgroundColor = ['#8b5cf6', '#f3f4f6'];
+                } else {
+                    completionChart.data.datasets[0].data = [completed, pending];
+                    completionChart.data.datasets[0].backgroundColor = ['#8b5cf6', '#e5e7eb'];
+                }
+                completionChart.update();
+            }
+
+            // Category breakdown
+            const statsContainer = document.getElementById('categoryStats');
+            statsContainer.innerHTML = '';
+
+            const categories = Object.keys(categoryColors);
+            categories.forEach(cat => {
+                const catTasks = tasks.filter(t => t.category === cat);
+                if (catTasks.length === 0) return;
+
+                const catCompleted = catTasks.filter(t => t.completed).length;
+                const catTotal = catTasks.length;
+                const catPercentage = Math.round((catCompleted / catTotal) * 100);
+                const color = categoryColors[cat];
+                const icon = categoryIcons[cat];
+
+                statsContainer.innerHTML += `
+                    <div class="flex items-center justify-between text-sm mb-1">
+                        <div class="flex items-center gap-2">
+                            <i class="fas ${icon} w-4 text-center" style="color: ${color}"></i>
+                            <span class="font-medium text-gray-700">${cat}</span>
+                        </div>
+                        <span class="text-xs font-bold text-gray-500">${catCompleted}/${catTotal}</span>
+                    </div>
+                    <div class="w-full bg-gray-100 rounded-full h-2 mb-3">
+                        <div class="h-2 rounded-full transition-all duration-500" style="width: ${catPercentage}%; background-color: ${color}"></div>
+                    </div>
+                `;
+            });
+
+            if (statsContainer.innerHTML === '') {
+                statsContainer.innerHTML = `<p class="text-xs text-gray-400 italic text-center py-4">No tasks categorized yet.</p>`;
+            }
+        }
+
+
+        // --- Gemini AI Integrations ---
+        
+        async function generateAIBriefing() {
+            const btn = document.getElementById('aiBriefingBtn');
+            const contentBox = document.getElementById('aiBriefingContent');
+            const aiText = document.getElementById('aiText');
+
+            const pendingTasks = tasks.filter(t => !t.completed).map(t => `- ${t.text} (Category: ${t.category}, Due: ${t.dueDate || 'No Date'})`);
+            
+            if (pendingTasks.length === 0) {
+                contentBox.classList.remove('hidden');
+                aiText.innerHTML = "You have no pending tasks! Great job. Take a well-deserved break! 🎉";
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Generating...';
+            contentBox.classList.remove('hidden');
+            aiText.innerHTML = '<span class="text-violet-400 animate-pulse">Consulting AI Assistant...</span>';
+
+            const apiKey = ""; // Canvas environment auto-injects this
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            
+            const prompt = `I have the following pending tasks:\n${pendingTasks.join('\n')}\n\nProvide a very brief, encouraging 2-paragraph briefing on what I should prioritize today and a quick motivational tip.`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: {
+                    parts: [{ text: "You are a concise, highly effective productivity coach. Keep responses short, upbeat, and directly address the user. Do not use markdown styling like **bold**." }]
+                }
+            };
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                if (result.candidates && result.candidates[0]?.content?.parts[0]?.text) {
+                    aiText.innerHTML = result.candidates[0].content.parts[0].text;
+                } else {
+                    aiText.innerHTML = "Couldn't generate a briefing right now. Let's just tackle the first task!";
+                }
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                aiText.innerHTML = "Oops! The AI is taking a coffee break. Please try again later.";
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-bolt"></i> Generate Daily Briefing';
+            }
+        }
+
+        async function breakdownTask(taskId) {
+            const taskIndex = tasks.findIndex(t => t.id === taskId);
+            if (taskIndex === -1) return;
+            const task = tasks[taskIndex];
+
+            const btn = document.getElementById(`btn-breakdown-${taskId}`);
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>';
+            }
+
+            const apiKey = ""; // Canvas environment auto-injects this
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            
+            const prompt = `Break down the following task into 2 to 4 actionable, smaller subtasks. Task: "${task.text}"`;
+            
+            // Generate a structured JSON response so we can cleanly add them as items
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            subtasks: {
+                                type: "ARRAY",
+                                items: { type: "STRING" }
+                            }
+                        },
+                        required: ["subtasks"]
+                    }
+                }
+            };
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                if (result.candidates && result.candidates[0]?.content?.parts[0]?.text) {
+                    const jsonStr = result.candidates[0].content.parts[0].text;
+                    const parsed = JSON.parse(jsonStr);
+                    
+                    if (parsed.subtasks && parsed.subtasks.length > 0) {
+                        const newTasks = parsed.subtasks.map((st, i) => ({
+                            id: Date.now() + i,
+                            text: st,
+                            category: task.category,
+                            completed: false,
+                            dueDate: task.dueDate,
+                            dueTime: task.dueTime
+                        }));
+                        
+                        // Insert new tasks right after the parent task
+                        tasks.splice(taskIndex + 1, 0, ...newTasks);
+                        saveTasks();
+                        renderApp();
+                    }
+                }
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                if (btn) {
+                    btn.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500"></i>';
+                    setTimeout(() => { 
+                        if(document.getElementById(`btn-breakdown-${taskId}`)) {
+                            document.getElementById(`btn-breakdown-${taskId}`).innerHTML = '<i class="fas fa-wand-magic-sparkles"></i>'; 
+                            document.getElementById(`btn-breakdown-${taskId}`).disabled = false; 
+                        }
+                    }, 2000);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
